@@ -1,4 +1,7 @@
 venv/
+.venv/
+.idea/
+/config.ini
 __pycache__/
 *.py[cod]
 *$py.class
