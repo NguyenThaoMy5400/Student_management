@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}Danh sách lớp học phần{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Danh sách lớp học phần</h4>
+</div>
+
+{% if user.is_admin_role %}
+<form method="post" action="{% url 'class_quick_add' %}" class="row g-2 mb-3 bg-white p-3 rounded shadow-sm align-items-center">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="class_list">
+  <div class="col-md-7">
+    <select name="subject_id" class="form-select" required>
+      {% for sub in subjects %}
+        <option value="{{ sub.id }}" {% if sub.id|stringformat:'s' == selected_subject %}selected{% endif %}>
+          {{ sub.subject_code }} - {{ sub.subject_name }} ({{ sub.department.dept_name }})
+        </option>
+      {% empty %}
+        <option value="">Chưa có học phần nào</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <button type="submit" class="btn btn-success fw-semibold">+ Thêm lớp học phần</button>
+  </div>
+</form>
+{% endif %}
+
+<div class="card shadow-sm border-0">
+  <div class="table-responsive">
+    <table class="table table-striped table-hover mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>Mã lớp</th>
+          <th>Tên lớp</th>
+          <th>Học phần</th>
+          <th>Khoa</th>
+          <th class="text-end">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in object_list %}
+          <tr>
+            <td class="fw-semibold">
+              <a href="{% url 'class_students' c.pk %}" class="text-decoration-none">{{ c.class_code }}</a>
+            </td>
+            <td>
+              <a href="{% url 'class_students' c.pk %}" class="text-decoration-none text-dark">{{ c.class_name }}</a>
+            </td>
+            <td>{{ c.subject.subject_code }} - {{ c.subject.subject_name }}</td>
+            <td>{{ c.subject.department.dept_name }}</td>
+            <td class="text-end">
+              {% if user.is_admin_role %}
+                <a class="btn btn-sm btn-outline-success" href="{% url 'class_students' c.pk %}">Sinh viên</a>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'class_edit' c.pk %}">Sửa</a>
+                <a class="btn btn-sm btn-outline-danger" href="{% url 'class_delete' c.pk %}">Xóa</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="text-center text-muted py-4">Chưa có lớp học phần nào.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

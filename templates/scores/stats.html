@@ -1,0 +1,152 @@
+{% extends 'base.html' %}
+{% block title %}Thống kê điểm thi{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Thống kê điểm thi</h4>
+  {% if sid %}
+    <a class="btn btn-outline-success" href="{% url 'score_export' %}?subject={{ sid }}&class={{ cid|default:'' }}">
+      Xuất Excel (.xlsx)
+    </a>
+  {% endif %}
+</div>
+
+<form method="get" class="row g-2 mb-4 bg-white p-3 rounded shadow-sm">
+  <div class="col-md-5">
+    <select name="subject" class="form-select" required onchange="document.getElementById('stats-class').value=''; this.form.submit();">
+      {% for s in subjects %}
+        <option value="{{ s.id }}" {% if s.id|stringformat:'s' == sid %}selected{% endif %}>
+          {{ s.subject_code }} - {{ s.subject_name }}
+        </option>
+      {% empty %}
+        <option value="">Chưa có học phần nào</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-5">
+    <select id="stats-class" name="class" class="form-select">
+      <option value="">-- Tất cả lớp của học phần --</option>
+      {% for c in classes %}
+        <option value="{{ c.id }}" {% if c.id|stringformat:'s' == cid %}selected{% endif %}>
+          {{ c.class_code }} - {{ c.class_name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <button class="btn btn-primary w-100" type="submit">Xem thống kê</button>
+  </div>
+</form>
+
+{% if agg %}
+  <div class="row g-3 mb-4">
+    <div class="col-md-2">
+      <div class="card shadow-sm border-0 text-center p-3">
+        <div class="text-muted small">Tổng SV có điểm</div>
+        <div class="fs-4 fw-bold">{{ agg.total }}</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card shadow-sm border-0 text-center p-3">
+        <div class="text-muted small">Điểm TB</div>
+        <div class="fs-4 fw-bold">{{ agg.avg|floatformat:2|default:'-' }}</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card shadow-sm border-0 text-center p-3">
+        <div class="text-muted small">Cao nhất</div>
+        <div class="fs-4 fw-bold text-success">{{ agg.top|floatformat:2|default:'-' }}</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card shadow-sm border-0 text-center p-3">
+        <div class="text-muted small">Thấp nhất</div>
+        <div class="fs-4 fw-bold text-danger">{{ agg.low|floatformat:2|default:'-' }}</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card shadow-sm border-0 text-center p-3">
+        <div class="text-muted small">Tỷ lệ Đạt</div>
+        <div class="fs-4 fw-bold text-success">{{ agg.pass_rate }}% ({{ agg.passed }})</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card shadow-sm border-0 text-center p-3">
+        <div class="text-muted small">Tỷ lệ Trượt</div>
+        <div class="fs-4 fw-bold text-danger">{{ agg.fail_rate }}% ({{ agg.failed }})</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-md-5">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-white fw-semibold">Phân bố điểm chữ</div>
+        <table class="table mb-0">
+          <thead>
+            <tr><th>Điểm chữ</th><th class="text-end">Số lượng</th></tr>
+          </thead>
+          <tbody>
+            {% for label, count in dist.items %}
+              <tr><td>{{ label }}</td><td class="text-end fw-semibold">{{ count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="col-md-7">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-white fw-semibold">Biểu đồ phân bố điểm chữ</div>
+        <div class="card-body">
+          <canvas id="distChart" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if api %}
+    <div class="card shadow-sm border-success mt-4">
+      <div class="card-header bg-success text-white fw-semibold">
+        Số liệu lấy từ API (FastAPI - http://127.0.0.1:8001)
+      </div>
+      <div class="card-body">
+        <div class="row text-center">
+          <div class="col">Tổng: <strong>{{ api.total }}</strong></div>
+          <div class="col">Trung bình: <strong>{{ api.avg_score|default:'-' }}</strong></div>
+          <div class="col">Cao nhất: <strong>{{ api.top_score|default:'-' }}</strong></div>
+          <div class="col">Thấp nhất: <strong>{{ api.low_score|default:'-' }}</strong></div>
+          <div class="col">Số SV đạt: <strong>{{ api.passed|default:'0' }}</strong></div>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if dist %}
+  {{ dist|json_script:'dist-data' }}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    const distData = JSON.parse(document.getElementById('dist-data').textContent);
+    const ctx = document.getElementById('distChart');
+    if (ctx && window.Chart) {
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(distData),
+          datasets: [{
+            label: 'Số sinh viên',
+            data: Object.values(distData),
+            backgroundColor: ['#15803d', '#198754', '#20c997', '#0d6efd', '#0dcaf0', '#6c757d', '#ffc107', '#fd7e14', '#dc3545']
+          }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+  </script>
+{% endif %}
+{% endblock %}

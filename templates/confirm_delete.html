@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{{ title|default:'Xác nhận xóa' }}{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0">
+  <div class="card-body p-4">
+    <h4 class="mb-3 text-danger">{{ title|default:'Xác nhận xóa' }}</h4>
+    <p>Bạn có chắc chắn muốn xóa <strong>{{ object }}</strong> không?</p>
+    <form method="post">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">Xóa</button>
+      <a href="{% url back_url|default:'home' %}" class="btn btn-secondary">Hủy</a>
+    </form>
+  </div>
+</div>
+{% endblock %}
