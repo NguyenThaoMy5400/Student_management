@@ -77,6 +77,4 @@ uvicorn api.main:app --port 8001
 
 Tài liệu API: <http://127.0.0.1:8001/docs>. API sử dụng cấu hình MySQL trong `config.ini`.
 
-## Lưu ý bảo mật
 
-`config.ini` là file cục bộ và đã được thêm vào `.gitignore`; chỉ commit `config.example.ini`, không commit mật khẩu thật. Một cấu hình DB đã từng được commit lên repo, vì vậy hãy đổi mật khẩu đó ngay. Xóa file khỏi commit mới không xóa được thông tin khỏi lịch sử Git.
