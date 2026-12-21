@@ -1,0 +1,231 @@
+{% extends "base_admin.html" %}
+{% block title %}Quản lý Danh mục Môn học{% endblock %}
+{% block breadcrumb %}Môn học{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Danh mục Môn học & Danh sách Học viên</h1>
+    <p class="page-subtitle">Quản lý môn học theo ngành, phân công Giảng viên phụ trách và danh sách sinh viên tham gia.</p>
+  </div>
+  <button class="btn btn-primary" onclick="openCreateSubjectModal()">+ Tạo môn học mới</button>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <input id="subj-search" class="input" style="width:260px;" placeholder="Tra cứu mã môn, tên môn..." />
+      <select id="subj-major-filter" class="select">
+        <option value="">Tất cả ngành học</option>
+        {% for m in majors %}
+          <option value="{{ m.id }}">[{{ m.code }}] {{ m.name }}</option>
+        {% endfor %}
+      </select>
+      <select id="subj-lecturer-filter" class="select">
+        <option value="">Tất cả giảng viên</option>
+        <option value="unassigned">-- Chưa phân công GV --</option>
+        {% for gv in all_lecturers %}
+          <option value="{{ gv.id }}">[{{ gv.lecturer_code }}] {{ gv.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-outline" onclick="loadSubjects()">Làm mới</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã môn</th>
+          <th>Tên môn học</th>
+          <th class="text-center">Số tín chỉ</th>
+          <th>Ngành học</th>
+          <th>Giảng viên phụ trách</th>
+          <th class="text-center">Sĩ số</th>
+          <th>Trạng thái điểm</th>
+          <th class="text-center">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="subjects-tbody">
+        <tr><td colspan="8" class="text-center">Đang tải...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="subject-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title" id="subject-modal-title">Tạo môn học mới</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('subject-modal')">✕</button>
+    </div>
+    <form id="subject-form">
+      <div class="modal-body">
+        <input type="hidden" id="subj-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Mã môn *</label>
+            <input id="subj-code" class="input" placeholder="VD: CS101" required />
+          </div>
+          <div class="form-group">
+            <label>Số tín chỉ *</label>
+            <input id="subj-credits" class="input" type="number" min="1" max="15" value="3" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Tên môn học *</label>
+          <input id="subj-name" class="input" placeholder="VD: Lập trình Cơ bản" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Ngành học *</label>
+            <select id="subj-major" class="select" required>
+              {% for m in majors %}
+                <option value="{{ m.id }}">[{{ m.code }}] {{ m.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Giảng viên phụ trách</label>
+            <select id="subj-lecturer" class="select">
+              <option value="">-- Chưa phân công --</option>
+              {% for gv in lecturers %}
+                <option value="{{ gv.id }}">[{{ gv.lecturer_code }}] {{ gv.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Mô tả môn học</label>
+          <textarea id="subj-desc" class="textarea" placeholder="Mô tả nội dung môn học..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('subject-modal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu môn học</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let subjectsCache = [];
+
+async function loadSubjects() {
+  const params = new URLSearchParams();
+  const s = document.getElementById("subj-search").value.trim();
+  const m = document.getElementById("subj-major-filter").value;
+  const l = document.getElementById("subj-lecturer-filter").value;
+  if (s) params.append("search", s);
+  if (m) params.append("major_id", m);
+  if (l) params.append("lecturer_id", l);
+
+  try {
+    subjectsCache = await apiFetch(`/api/v1/academics/subjects/?${params.toString()}`);
+    const tbody = document.getElementById("subjects-tbody");
+    if (!subjectsCache.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center">Chưa có môn học nào.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = subjectsCache.map((subj) => `
+      <tr>
+        <td><strong>${escapeHtml(subj.code)}</strong></td>
+        <td>
+          <div style="font-weight:600;">${escapeHtml(subj.name)}</div>
+          <div style="font-size:12px;color:#64748b;">${escapeHtml(subj.description || "")}</div>
+        </td>
+        <td class="text-center">${subj.credits}</td>
+        <td><span class="badge badge-info">${escapeHtml(subj.major_name)}</span></td>
+        <td>${subj.lecturer_name ? `<strong>${escapeHtml(subj.lecturer_code)}</strong> - ${escapeHtml(subj.lecturer_name)}` : '<span style="color:#94a3b8;">Chưa phân công</span>'}</td>
+        <td class="text-center"><strong>${subj.student_count} SV</strong></td>
+        <td>
+          <span class="badge ${subj.is_grade_locked ? "badge-danger" : "badge-success"}">
+            ${subj.is_grade_locked ? "ĐÃ KHÓA" : "ĐANG MỞ"}
+          </span>
+        </td>
+        <td class="text-center">
+          <div class="toolbar-group" style="justify-content:center;">
+            <a class="btn btn-outline btn-sm" href="/academics/subjects/${subj.id}/roster/">👥 Học viên</a>
+            <a class="btn btn-outline btn-sm" href="/grading/entry/?subject_id=${subj.id}">📝 Nhập điểm</a>
+            <button class="btn btn-outline btn-sm" onclick="openEditSubjectModal(${subj.id})">Sửa</button>
+            <button class="btn btn-danger-soft btn-sm" onclick="deleteSubject(${subj.id})">Xóa</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openCreateSubjectModal() {
+  document.getElementById("subject-modal-title").textContent = "Tạo môn học mới";
+  document.getElementById("subj-id").value = "";
+  document.getElementById("subj-code").value = "";
+  document.getElementById("subj-name").value = "";
+  document.getElementById("subj-credits").value = 3;
+  document.getElementById("subj-lecturer").value = "";
+  document.getElementById("subj-desc").value = "";
+  openModal("subject-modal");
+}
+
+function openEditSubjectModal(id) {
+  const s = subjectsCache.find((x) => x.id === id);
+  if (!s) return;
+  document.getElementById("subject-modal-title").textContent = `Cập nhật môn học: ${s.code}`;
+  document.getElementById("subj-id").value = s.id;
+  document.getElementById("subj-code").value = s.code;
+  document.getElementById("subj-name").value = s.name;
+  document.getElementById("subj-credits").value = s.credits;
+  document.getElementById("subj-major").value = s.major;
+  document.getElementById("subj-lecturer").value = s.lecturer || "";
+  document.getElementById("subj-desc").value = s.description || "";
+  openModal("subject-modal");
+}
+
+document.getElementById("subject-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("subj-id").value;
+  const lecturerVal = document.getElementById("subj-lecturer").value;
+  const payload = {
+    code: document.getElementById("subj-code").value.trim(),
+    name: document.getElementById("subj-name").value.trim(),
+    credits: Number(document.getElementById("subj-credits").value),
+    major: Number(document.getElementById("subj-major").value),
+    lecturer: lecturerVal ? Number(lecturerVal) : null,
+    description: document.getElementById("subj-desc").value.trim(),
+  };
+  try {
+    const res = await apiFetch(id ? `/api/v1/academics/subjects/${id}/` : "/api/v1/academics/subjects/", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(payload),
+    });
+    showToast(res.message);
+    closeModal("subject-modal");
+    loadSubjects();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function deleteSubject(id) {
+  if (!confirm("Xác nhận xóa môn học này?")) return;
+  try {
+    const res = await apiFetch(`/api/v1/academics/subjects/${id}/`, { method: "DELETE" });
+    showToast(res.message);
+    loadSubjects();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+["subj-search", "subj-major-filter", "subj-lecturer-filter"].forEach((elId) => {
+  document.getElementById(elId).addEventListener("input", loadSubjects);
+  document.getElementById(elId).addEventListener("change", loadSubjects);
+});
+
+loadSubjects();
+</script>
+{% endblock %}

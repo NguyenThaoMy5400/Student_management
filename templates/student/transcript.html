@@ -1,0 +1,107 @@
+{% extends "base_student.html" %}
+{% block title %}Kết quả học tập theo ngành{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title" id="t-title">Kết quả học tập theo ngành</h1>
+    <p class="page-subtitle" id="t-subtitle">Toàn bộ danh sách môn học thuộc ngành đang theo học và kết quả điểm của bạn.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <input id="t-search" class="input" style="width:260px;" placeholder="Tìm kiếm mã môn, tên môn..." />
+      <select id="t-filter" class="select">
+        <option value="all" id="t-opt-all">Tất cả môn học</option>
+        <option value="graded">Môn đã học / đã có điểm</option>
+        <option value="ungraded">Môn chưa học</option>
+      </select>
+    </div>
+    <span class="badge badge-info" id="t-gpa-badge">GPA hệ 4: —</span>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã môn</th>
+          <th>Tên môn</th>
+          <th class="text-center">Số tín chỉ</th>
+          <th class="text-center">Điểm quá trình</th>
+          <th class="text-center">Điểm cuối kỳ</th>
+          <th class="text-center">Điểm tổng kết</th>
+          <th class="text-center">Điểm chữ</th>
+          <th class="text-center">Kết quả</th>
+        </tr>
+      </thead>
+      <tbody id="t-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadTranscript() {
+  const params = new URLSearchParams();
+  const s = document.getElementById("t-search").value.trim();
+  const st = document.getElementById("t-filter").value;
+  if (s) params.append("search", s);
+  if (st) params.append("status", st);
+
+  try {
+    const data = await apiFetch(`/api/v1/academics/me/curriculum-results/?${params.toString()}`);
+    document.getElementById("t-title").textContent = `Kết quả học tập - Ngành ${data.major_name}`;
+    document.getElementById("t-opt-all").textContent = `Tất cả môn học (${data.total_subjects} môn)`;
+    document.getElementById("t-subtitle").textContent =
+      `Đã có điểm: ${data.graded_count} môn · Chưa học: ${data.ungraded_count} môn · Tổng tín chỉ đạt: ${data.passed_credits}`;
+    document.getElementById("t-gpa-badge").textContent =
+      `GPA hệ 4: ${data.cumulative_gpa_4 !== null ? data.cumulative_gpa_4 : "Chưa có"}`;
+
+    const tbody = document.getElementById("t-tbody");
+    tbody.innerHTML = data.items.length
+      ? data.items.map((r) => {
+          if (!r.has_grade) {
+            return `
+              <tr>
+                <td><strong>${escapeHtml(r.subject_code)}</strong></td>
+                <td>${escapeHtml(r.subject_name)}</td>
+                <td class="text-center">${r.credits}</td>
+                <td class="text-center" style="color:#94a3b8;">—</td>
+                <td class="text-center" style="color:#94a3b8;">—</td>
+                <td class="text-center" style="color:#94a3b8;">—</td>
+                <td class="text-center" style="color:#94a3b8;">—</td>
+                <td class="text-center"></td>
+              </tr>
+            `;
+          }
+          return `
+            <tr>
+              <td><strong>${escapeHtml(r.subject_code)}</strong></td>
+              <td>${escapeHtml(r.subject_name)}</td>
+              <td class="text-center">${r.credits}</td>
+              <td class="text-center">${r.process_score ?? "—"}</td>
+              <td class="text-center">${r.exam_score ?? "—"}</td>
+              <td class="text-center" style="font-weight:700;">${r.final_score ?? "—"}</td>
+              <td class="text-center" style="font-weight:600;">${escapeHtml(r.letter_grade || "—")}</td>
+              <td class="text-center">
+                ${r.is_passed === true
+                  ? '<span class="badge badge-success">✓ Đạt</span>'
+                  : '<span class="badge badge-danger">✗ Trượt</span>'}
+              </td>
+            </tr>
+          `;
+        }).join("")
+      : '<tr><td colspan="8" class="text-center">Không có môn học nào phù hợp.</td></tr>';
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("t-search").addEventListener("input", loadTranscript);
+document.getElementById("t-filter").addEventListener("change", loadTranscript);
+loadTranscript();
+</script>
+{% endblock %}

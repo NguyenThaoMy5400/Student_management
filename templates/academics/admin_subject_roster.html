@@ -1,0 +1,140 @@
+{% extends "base_admin.html" %}
+{% block title %}Danh sách Học viên - {{ subject.code }}{% endblock %}
+{% block breadcrumb %}Môn học / Danh sách học viên{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Danh sách Học viên: [{{ subject.code }}] {{ subject.name }}</h1>
+    <p class="page-subtitle">Ngành: {{ subject.major.name }} · {{ subject.credits }} tín chỉ · Thêm hoặc xóa sinh viên tham gia môn học.</p>
+  </div>
+  <div class="toolbar-group">
+    <select class="select" onchange="if(this.value) window.location.href=`/academics/subjects/${this.value}/roster/`;">
+      {% for s in subjects %}
+        <option value="{{ s.id }}" {% if s.id == subject.id %}selected{% endif %}>[{{ s.code }}] {{ s.name }}</option>
+      {% endfor %}
+    </select>
+    <a href="{% url 'grading:admin_grade_entry' %}?subject_id={{ subject.id }}" class="btn btn-primary">📝 Sang trang Nhập điểm</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <input id="roster-search" class="input" style="width:300px;" placeholder="Tìm kiếm sinh viên theo mã SV hoặc họ tên..." />
+    <span class="badge badge-info" id="roster-count-badge">Đang tải...</span>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+    <div>
+      <h3 style="margin-top:0;font-size:15px;">Sinh viên đã tham gia môn học</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã SV</th>
+              <th>Họ và tên</th>
+              <th>Điểm</th>
+              <th class="text-center">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="enrolled-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin-top:0;font-size:15px;">Sinh viên chưa tham gia (Thêm vào môn)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã SV</th>
+              <th>Họ và tên</th>
+              <th>Ngành</th>
+              <th class="text-center">Thêm</th>
+            </tr>
+          </thead>
+          <tbody id="available-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SUBJECT_ID = {{ subject.id }};
+
+async function loadRoster() {
+  const s = document.getElementById("roster-search").value.trim();
+  const q = s ? `?search=${encodeURIComponent(s)}` : "";
+  try {
+    const data = await apiFetch(`/api/v1/academics/subjects/${SUBJECT_ID}/roster/${q}`);
+    document.getElementById("roster-count-badge").textContent = `Sĩ số hiện tại: ${data.enrolled.length} sinh viên`;
+
+    const enrolledTbody = document.getElementById("enrolled-tbody");
+    enrolledTbody.innerHTML = data.enrolled.length
+      ? data.enrolled.map((e) => `
+          <tr>
+            <td><strong>${escapeHtml(e.student_code)}</strong></td>
+            <td>${escapeHtml(e.full_name)}</td>
+            <td><span class="badge ${e.has_grade ? "badge-success" : "badge-neutral"}">${e.has_grade ? "Đã có điểm" : "Chưa chấm"}</span></td>
+            <td class="text-center">
+              <button class="btn btn-danger-soft btn-sm" onclick="removeStudent(${e.student_id}, ${e.has_grade})">Xóa</button>
+            </td>
+          </tr>
+        `).join("")
+      : '<tr><td colspan="4" class="text-center">Chưa có sinh viên nào trong danh sách.</td></tr>';
+
+    const availTbody = document.getElementById("available-tbody");
+    availTbody.innerHTML = data.available.length
+      ? data.available.map((st) => `
+          <tr>
+            <td><strong>${escapeHtml(st.student_code)}</strong></td>
+            <td>${escapeHtml(st.full_name)}</td>
+            <td>${escapeHtml(st.major_code)}</td>
+            <td class="text-center">
+              <button class="btn btn-primary btn-sm" onclick="addStudent(${st.id})">+ Thêm</button>
+            </td>
+          </tr>
+        `).join("")
+      : '<tr><td colspan="4" class="text-center">Không còn sinh viên phù hợp để thêm.</td></tr>';
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function addStudent(studentId) {
+  try {
+    const res = await apiFetch(`/api/v1/academics/subjects/${SUBJECT_ID}/roster/add/`, {
+      method: "POST",
+      body: JSON.stringify({ student_ids: [studentId] }),
+    });
+    showToast(res.message);
+    loadRoster();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function removeStudent(studentId, hasGrade) {
+  const force = hasGrade ? "?force=true" : "";
+  if (hasGrade && !confirm("Sinh viên này đã có điểm. Bạn chắc chắn muốn xóa khỏi danh sách môn học?")) {
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/v1/academics/subjects/${SUBJECT_ID}/roster/remove/${studentId}/${force}`, {
+      method: "DELETE",
+    });
+    showToast(res.message);
+    loadRoster();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("roster-search").addEventListener("input", loadRoster);
+loadRoster();
+</script>
+{% endblock %}

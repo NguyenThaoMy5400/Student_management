@@ -1,0 +1,69 @@
+{% extends "base_lecturer.html" %}
+{% block title %}Thông tin cá nhân - Giảng viên{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Thông tin Cá nhân Giảng viên</h1>
+    <p class="page-subtitle">Xem thông tin hồ sơ giảng viên và tự cập nhật Email, Số điện thoại liên hệ.</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:780px;">
+  <div class="info-grid" style="margin-bottom:20px;">
+    <div class="info-item">
+      <label>Mã giảng viên</label>
+      <div class="val">{{ profile.lecturer_code|default:"—" }}</div>
+    </div>
+    <div class="info-item">
+      <label>Học vị</label>
+      <div class="val">{{ profile.degree|default:"—" }}</div>
+    </div>
+    <div class="info-item">
+      <label>Họ và tên</label>
+      <div class="val">{{ profile.full_name|default:"—" }}</div>
+    </div>
+    <div class="info-item">
+      <label>Bộ môn / Khoa</label>
+      <div class="val">{{ profile.department.name|default:"—" }}</div>
+    </div>
+  </div>
+
+  <form id="lec-profile-form" style="border-top:1px solid #e2e8f0;padding-top:18px;">
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Email liên hệ (có thể chỉnh sửa)</label>
+        <input id="lp-email" class="input" type="email" value="{{ profile.email|default:'' }}" />
+      </div>
+      <div class="form-group">
+        <label>Số điện thoại (có thể chỉnh sửa)</label>
+        <input id="lp-phone" class="input" type="text" value="{{ profile.phone|default:'' }}" />
+      </div>
+    </div>
+    <div class="toolbar-group" style="margin-top:8px;">
+      <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+      <a href="{% url 'academics:lecturer_change_password' %}" class="btn btn-outline">Đổi mật khẩu</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("lec-profile-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await apiFetch("/api/v1/academics/lecturer/me/profile/", {
+      method: "PATCH",
+      body: JSON.stringify({
+        email: document.getElementById("lp-email").value.trim(),
+        phone: document.getElementById("lp-phone").value.trim(),
+      }),
+    });
+    showToast(res.message);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+</script>
+{% endblock %}

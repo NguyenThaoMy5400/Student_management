@@ -1,0 +1,171 @@
+{% extends "base_admin.html" %}
+{% block title %}Quản lý Ngành học{% endblock %}
+{% block breadcrumb %}Ngành học{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Quản lý Ngành học</h1>
+    <p class="page-subtitle">Danh mục các ngành đào tạo làm cơ sở gắn kết hồ sơ sinh viên và chương trình môn học.</p>
+  </div>
+  <button class="btn btn-primary" onclick="openCreateMajorModal()">+ Thêm ngành học</button>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <input id="major-search" class="input" style="width:280px;" placeholder="Tìm kiếm theo mã ngành, tên ngành..." />
+    <button class="btn btn-outline" onclick="loadMajors()">Làm mới</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã ngành</th>
+          <th>Tên ngành</th>
+          <th>Mô tả</th>
+          <th class="text-center">Số sinh viên</th>
+          <th class="text-center">Số môn học</th>
+          <th>Trạng thái</th>
+          <th class="text-center">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="majors-tbody">
+        <tr><td colspan="7" class="text-center">Đang tải...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="major-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title" id="major-modal-title">Thêm ngành học</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('major-modal')">✕</button>
+    </div>
+    <form id="major-form">
+      <div class="modal-body">
+        <input type="hidden" id="major-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Mã ngành *</label>
+            <input id="major-code" class="input" placeholder="VD: CNTT" required />
+          </div>
+          <div class="form-group">
+            <label>Trạng thái</label>
+            <select id="major-active" class="select">
+              <option value="true">Hoạt động</option>
+              <option value="false">Ngừng hoạt động</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Tên ngành *</label>
+          <input id="major-name" class="input" placeholder="VD: Công nghệ thông tin" required />
+        </div>
+        <div class="form-group">
+          <label>Mô tả</label>
+          <textarea id="major-desc" class="textarea" placeholder="Mô tả ngắn về ngành học..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('major-modal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu ngành học</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let majorsCache = [];
+
+async function loadMajors() {
+  const s = document.getElementById("major-search").value.trim();
+  const q = s ? `?search=${encodeURIComponent(s)}` : "";
+  try {
+    majorsCache = await apiFetch(`/api/v1/academics/majors/${q}`);
+    const tbody = document.getElementById("majors-tbody");
+    if (!majorsCache.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center">Chưa có ngành học nào.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = majorsCache.map((m) => `
+      <tr>
+        <td><strong>${escapeHtml(m.code)}</strong></td>
+        <td>${escapeHtml(m.name)}</td>
+        <td>${escapeHtml(m.description || "—")}</td>
+        <td class="text-center">${m.student_count}</td>
+        <td class="text-center">${m.subject_count}</td>
+        <td><span class="badge ${m.is_active ? "badge-success" : "badge-danger"}">${m.is_active ? "Hoạt động" : "Ngừng hoạt động"}</span></td>
+        <td class="text-center">
+          <button class="btn btn-outline btn-sm" onclick="openEditMajorModal(${m.id})">Sửa</button>
+          <button class="btn btn-danger-soft btn-sm" onclick="deleteMajor(${m.id})">Xóa</button>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openCreateMajorModal() {
+  document.getElementById("major-modal-title").textContent = "Thêm ngành học";
+  document.getElementById("major-id").value = "";
+  document.getElementById("major-code").value = "";
+  document.getElementById("major-name").value = "";
+  document.getElementById("major-desc").value = "";
+  document.getElementById("major-active").value = "true";
+  openModal("major-modal");
+}
+
+function openEditMajorModal(id) {
+  const m = majorsCache.find((x) => x.id === id);
+  if (!m) return;
+  document.getElementById("major-modal-title").textContent = `Cập nhật ngành: ${m.code}`;
+  document.getElementById("major-id").value = m.id;
+  document.getElementById("major-code").value = m.code;
+  document.getElementById("major-name").value = m.name;
+  document.getElementById("major-desc").value = m.description || "";
+  document.getElementById("major-active").value = m.is_active ? "true" : "false";
+  openModal("major-modal");
+}
+
+document.getElementById("major-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("major-id").value;
+  const payload = {
+    code: document.getElementById("major-code").value.trim(),
+    name: document.getElementById("major-name").value.trim(),
+    description: document.getElementById("major-desc").value.trim(),
+    is_active: document.getElementById("major-active").value === "true",
+  };
+  try {
+    const res = await apiFetch(id ? `/api/v1/academics/majors/${id}/` : "/api/v1/academics/majors/", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(payload),
+    });
+    showToast(res.message);
+    closeModal("major-modal");
+    loadMajors();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function deleteMajor(id) {
+  if (!confirm("Xác nhận xóa/vô hiệu hóa ngành học này?")) return;
+  try {
+    const res = await apiFetch(`/api/v1/academics/majors/${id}/`, { method: "DELETE" });
+    showToast(res.message);
+    loadMajors();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("major-search").addEventListener("input", loadMajors);
+loadMajors();
+</script>
+{% endblock %}
