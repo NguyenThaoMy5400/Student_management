@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load l10n %}
+{% block title %}Nhập điểm thi{% endblock %}
+
+{% block content %}
+<h4 class="mb-3">Nhập điểm thi theo lớp học phần</h4>
+
+<form method="get" class="row g-2 mb-4 bg-white p-3 rounded shadow-sm">
+  <div class="col-md-9">
+    <select name="class" class="form-select" required>
+      {% for c in classes %}
+        <option value="{{ c.id }}" {% if c.id|stringformat:'s' == cid %}selected{% endif %}>
+          {{ c.class_code }} - {{ c.subject.subject_name }} ({{ c.subject.department.dept_name }})
+        </option>
+      {% empty %}
+        <option value="">Chưa có lớp học phần nào</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <button class="btn btn-primary w-100" type="submit">Hiển thị danh sách SV</button>
+  </div>
+</form>
+
+{% if classroom %}
+  <div class="alert alert-info d-flex justify-content-between align-items-center">
+    <div>
+      <strong>Lớp:</strong> {{ classroom.class_code }} ({{ classroom.class_name }}) |
+      <strong>Học phần:</strong> {{ classroom.subject.subject_code }} - {{ classroom.subject.subject_name }} |
+      <strong>Khoa:</strong> {{ classroom.subject.department.dept_name }}
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="{% url 'class_students' classroom.id %}">Quản lý SV lớp</a>
+  </div>
+{% endif %}
+
+{% if rows %}
+  <form method="post" class="card shadow-sm border-0">
+    {% csrf_token %}
+    <input type="hidden" name="class" value="{{ cid }}">
+    <div class="table-responsive">
+      <table class="table table-striped align-middle mb-0">
+        <thead class="table-dark">
+          <tr>
+            <th>Mã SV</th>
+            <th>Họ tên</th>
+            <th style="width: 160px;">Điểm QT (40%)</th>
+            <th style="width: 160px;">Điểm thi (60%)</th>
+            <th>Tổng kết</th>
+            <th>Điểm chữ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for st, sc, final, gr in rows %}
+            <tr>
+              <td>{{ st.student_code }}</td>
+              <td>{{ st.full_name }}</td>
+              <td>
+                <input class="form-control" type="number" step="0.01" min="0" max="10"
+                       name="process_{{ st.id }}"
+                       value="{{ sc.process_score|default_if_none:''|unlocalize }}">
+              </td>
+              <td>
+                <input class="form-control" type="number" step="0.01" min="0" max="10"
+                       name="exam_{{ st.id }}"
+                       value="{{ sc.exam_score|default_if_none:''|unlocalize }}">
+              </td>
+              <td>{{ final|default_if_none:'-' }}</td>
+              <td>{{ gr|default:'-' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer bg-white text-end">
+      <button class="btn btn-success" type="submit">Lưu điểm</button>
+    </div>
+  </form>
+{% elif cid %}
+  <div class="alert alert-warning">Khoa này chưa có sinh viên nào.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Đăng nhập - QL Điểm SV{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-md-5 col-lg-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h4 class="mb-3 text-center">Đăng nhập</h4>
+        {% if form.errors %}
+          <div class="alert alert-danger">Tên đăng nhập hoặc mật khẩu không đúng.</div>
+        {% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label for="id_username" class="form-label">Tên đăng nhập</label>
+            <input type="text" name="username" id="id_username" class="form-control" autofocus required>
+          </div>
+          <div class="mb-3">
+            <label for="id_password" class="form-label">Mật khẩu</label>
+            <input type="password" name="password" id="id_password" class="form-control" required>
+          </div>
+          <button class="btn btn-primary w-100" type="submit">Đăng nhập</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
