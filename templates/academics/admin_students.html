@@ -1,0 +1,265 @@
+{% extends "base_admin.html" %}
+{% block title %}Quản lý Hồ sơ Sinh viên{% endblock %}
+{% block breadcrumb %}Sinh viên{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Quản lý Hồ sơ Sinh viên</h1>
+    <p class="page-subtitle">Thêm mới, cập nhật, tìm kiếm theo mã SV/họ tên/ngành. Tự động lưu trữ nếu đã có điểm số.</p>
+  </div>
+  <button class="btn btn-primary" onclick="openCreateStudentModal()">+ Thêm sinh viên</button>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <input id="stu-search" class="input" style="width:260px;" placeholder="Tìm mã SV, họ tên, ngành..." />
+      <select id="stu-major-filter" class="select">
+        <option value="">Tất cả ngành học</option>
+        {% for m in majors %}
+          <option value="{{ m.id }}">[{{ m.code }}] {{ m.name }}</option>
+        {% endfor %}
+      </select>
+      <select id="stu-status-filter" class="select">
+        <option value="">Tất cả trạng thái</option>
+        <option value="true">Đang hoạt động</option>
+        <option value="false">Đã vô hiệu hóa / Lưu trữ</option>
+      </select>
+    </div>
+    <button class="btn btn-outline" onclick="loadStudents()">Làm mới</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã SV</th>
+          <th>Họ và tên</th>
+          <th>Ngày sinh</th>
+          <th>Giới tính</th>
+          <th>Ngành học</th>
+          <th>Email / SĐT</th>
+          <th>Trạng thái</th>
+          <th class="text-center">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="students-tbody">
+        <tr><td colspan="8" class="text-center">Đang tải...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="student-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title" id="student-modal-title">Thêm hồ sơ sinh viên</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('student-modal')">✕</button>
+    </div>
+    <form id="student-form">
+      <div class="modal-body">
+        <input type="hidden" id="stu-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Mã sinh viên *</label>
+            <input id="stu-code" class="input" placeholder="VD: SV240105" required />
+          </div>
+          <div class="form-group">
+            <label>Họ và tên *</label>
+            <input id="stu-name" class="input" placeholder="VD: Nguyễn Văn An" required />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Ngày sinh</label>
+            <input id="stu-dob" class="input" type="date" />
+          </div>
+          <div class="form-group">
+            <label>Giới tính</label>
+            <select id="stu-gender" class="select">
+              <option value="Nam">Nam</option>
+              <option value="Nữ">Nữ</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Ngành học *</label>
+            <select id="stu-major" class="select" required>
+              {% for m in majors %}
+                <option value="{{ m.id }}">[{{ m.code }}] {{ m.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Trạng thái hồ sơ</label>
+            <select id="stu-active" class="select">
+              <option value="true">Đang hoạt động</option>
+              <option value="false">Vô hiệu hóa / Lưu trữ</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Email</label>
+            <input id="stu-email" class="input" type="email" />
+          </div>
+          <div class="form-group">
+            <label>Số điện thoại</label>
+            <input id="stu-phone" class="input" />
+          </div>
+        </div>
+
+        <div id="stu-auto-account-box" style="padding:12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="stu-create-account" checked />
+            Tự động tạo tài khoản đăng nhập (username = Mã SV)
+          </label>
+          <div class="form-group" style="margin-top:10px;margin-bottom:0;">
+            <label>Mật khẩu ban đầu (để trống sẽ mặc định bằng Mã SV)</label>
+            <input id="stu-account-pw" class="input" type="password" placeholder="Mặc định = Mã SV" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('student-modal')">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu hồ sơ</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let studentsCache = [];
+
+async function loadStudents() {
+  const params = new URLSearchParams();
+  const s = document.getElementById("stu-search").value.trim();
+  const m = document.getElementById("stu-major-filter").value;
+  const st = document.getElementById("stu-status-filter").value;
+  if (s) params.append("search", s);
+  if (m) params.append("major_id", m);
+  if (st) params.append("is_active", st);
+
+  try {
+    studentsCache = await apiFetch(`/api/v1/academics/students/?${params.toString()}`);
+    const tbody = document.getElementById("students-tbody");
+    if (!studentsCache.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center">Không có hồ sơ sinh viên phù hợp.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = studentsCache.map((stItem) => `
+      <tr>
+        <td><strong>${escapeHtml(stItem.student_code)}</strong></td>
+        <td>${escapeHtml(stItem.full_name)}</td>
+        <td>${escapeHtml(stItem.date_of_birth || "—")}</td>
+        <td>${escapeHtml(stItem.gender)}</td>
+        <td><span class="badge badge-info">${escapeHtml(stItem.major_name)}</span></td>
+        <td>
+          <div>${escapeHtml(stItem.email || "—")}</div>
+          <div style="font-size:12px;color:#64748b;">${escapeHtml(stItem.phone || "")}</div>
+        </td>
+        <td>
+          <span class="badge ${stItem.is_active ? "badge-success" : "badge-danger"}">
+            ${stItem.is_active ? "Hoạt động" : "Lưu trữ"}
+          </span>
+        </td>
+        <td class="text-center">
+          <button class="btn btn-outline btn-sm" onclick="openEditStudentModal(${stItem.id})">Sửa</button>
+          <button class="btn btn-danger-soft btn-sm" onclick="deleteOrArchiveStudent(${stItem.id})">
+            ${stItem.has_academic_records ? "Vô hiệu hóa" : "Xóa"}
+          </button>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openCreateStudentModal() {
+  document.getElementById("student-modal-title").textContent = "Thêm hồ sơ sinh viên";
+  document.getElementById("stu-id").value = "";
+  document.getElementById("stu-code").value = "";
+  document.getElementById("stu-name").value = "";
+  document.getElementById("stu-dob").value = "";
+  document.getElementById("stu-gender").value = "Nam";
+  document.getElementById("stu-email").value = "";
+  document.getElementById("stu-phone").value = "";
+  document.getElementById("stu-active").value = "true";
+  document.getElementById("stu-auto-account-box").style.display = "block";
+  openModal("student-modal");
+}
+
+function openEditStudentModal(id) {
+  const s = studentsCache.find((x) => x.id === id);
+  if (!s) return;
+  document.getElementById("student-modal-title").textContent = `Cập nhật sinh viên: ${s.student_code}`;
+  document.getElementById("stu-id").value = s.id;
+  document.getElementById("stu-code").value = s.student_code;
+  document.getElementById("stu-name").value = s.full_name;
+  document.getElementById("stu-dob").value = s.date_of_birth || "";
+  document.getElementById("stu-gender").value = s.gender;
+  document.getElementById("stu-major").value = s.major;
+  document.getElementById("stu-email").value = s.email || "";
+  document.getElementById("stu-phone").value = s.phone || "";
+  document.getElementById("stu-active").value = s.is_active ? "true" : "false";
+  document.getElementById("stu-auto-account-box").style.display = "none";
+  openModal("student-modal");
+}
+
+document.getElementById("student-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("stu-id").value;
+  const payload = {
+    student_code: document.getElementById("stu-code").value.trim(),
+    full_name: document.getElementById("stu-name").value.trim(),
+    date_of_birth: document.getElementById("stu-dob").value || null,
+    gender: document.getElementById("stu-gender").value,
+    major: Number(document.getElementById("stu-major").value),
+    email: document.getElementById("stu-email").value.trim(),
+    phone: document.getElementById("stu-phone").value.trim(),
+    is_active: document.getElementById("stu-active").value === "true",
+  };
+  if (!id) {
+    payload.create_account = document.getElementById("stu-create-account").checked;
+    payload.account_password = document.getElementById("stu-account-pw").value.trim();
+  }
+  try {
+    const res = await apiFetch(id ? `/api/v1/academics/students/${id}/` : "/api/v1/academics/students/", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(payload),
+    });
+    showToast(res.message);
+    closeModal("student-modal");
+    loadStudents();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function deleteOrArchiveStudent(id) {
+  if (!confirm("Nếu sinh viên đã có bản ghi học tập/điểm số, hệ thống sẽ vô hiệu hóa để bảo toàn dữ liệu. Tiếp tục?")) {
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/v1/academics/students/${id}/`, { method: "DELETE" });
+    showToast(res.message);
+    loadStudents();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+["stu-search", "stu-major-filter", "stu-status-filter"].forEach((elId) => {
+  document.getElementById(elId).addEventListener("input", loadStudents);
+  document.getElementById(elId).addEventListener("change", loadStudents);
+});
+
+loadStudents();
+</script>
+{% endblock %}

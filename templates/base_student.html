@@ -1,0 +1,60 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Cổng Thông Tin Sinh Viên{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20261221" />
+</head>
+<body>
+  <header class="student-header">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="brand-icon">TL</div>
+      <div>
+        <div style="font-size:11px;color:#64748b;font-weight:600;">HỆ THỐNG QUẢN LÝ ĐÀO TẠO</div>
+        <div style="font-size:15px;font-weight:700;color:#1e3a8a;">CỔNG THÔNG TIN SINH VIÊN</div>
+      </div>
+    </div>
+    <div class="toolbar-group">
+      <span class="badge badge-info">
+        {% if profile %}
+          {{ profile.full_name }} - {{ profile.student_code }}
+        {% else %}
+          {{ request.user.display_name }}
+        {% endif %}
+      </span>
+      <a href="{% url 'accounts:logout' %}" class="btn btn-outline btn-sm">Đăng xuất</a>
+    </div>
+  </header>
+
+  <div class="student-shell">
+    <aside class="student-sidebar">
+      <nav class="sidebar-nav" style="padding:0;">
+        <a href="{% url 'academics:student_home' %}" class="nav-item {% if active_menu == 'home' %}active{% endif %}">
+          Trang chủ
+        </a>
+        <a href="{% url 'academics:student_profile' %}" class="nav-item {% if active_menu == 'profile' %}active{% endif %}">
+          Thông tin cá nhân
+        </a>
+        <a href="{% url 'academics:student_transcript' %}" class="nav-item {% if active_menu == 'transcript' %}active{% endif %}">
+          Kết quả học tập
+        </a>
+        <a href="{% url 'academics:student_change_password' %}" class="nav-item {% if active_menu == 'password' %}active{% endif %}">
+          Đổi mật khẩu
+        </a>
+        <a href="{% url 'academics:student_support' %}" class="nav-item {% if active_menu == 'support' %}active{% endif %}">
+          Hỗ trợ & Góp ý
+        </a>
+      </nav>
+    </aside>
+
+    <main class="page-content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="{% static 'js/api.js' %}?v=20261221"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

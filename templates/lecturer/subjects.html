@@ -1,0 +1,138 @@
+{% extends "base_lecturer.html" %}
+{% block title %}Môn học phụ trách & Danh sách Sinh viên{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Môn học Phụ trách & Danh sách Sinh viên</h1>
+    <p class="page-subtitle">Xem danh sách môn học được Admin phân công, tra cứu sinh viên trong lớp và xuất danh sách lớp.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;font-size:16px;">Danh sách môn học được phân công</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã môn</th>
+          <th>Tên môn</th>
+          <th class="text-center">Số tín chỉ</th>
+          <th class="text-center">Sĩ số lớp</th>
+          <th>Trạng thái bảng điểm</th>
+          <th class="text-center">Xem lớp</th>
+        </tr>
+      </thead>
+      <tbody id="lec-subjects-tbody">
+        <tr><td colspan="6" class="text-center">Đang tải...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" id="roster-card" style="display:none;">
+  <div class="toolbar">
+    <div>
+      <h3 style="margin:0;font-size:16px;" id="roster-title">Danh sách sinh viên</h3>
+      <div style="font-size:12.5px;color:#64748b;" id="roster-subtitle"></div>
+    </div>
+    <div class="toolbar-group">
+      <input id="lec-roster-search" class="input" style="width:260px;" placeholder="Tìm mã SV, họ tên, ngành học..." />
+      <a id="btn-roster-excel" href="#" class="btn btn-outline btn-sm">Xuất DS Excel</a>
+      <a id="btn-roster-pdf" href="#" class="btn btn-outline btn-sm">Xuất DS PDF</a>
+      <a id="btn-go-grade" href="#" class="btn btn-primary btn-sm">Nhập điểm lớp này</a>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="text-center" style="width:55px;">STT</th>
+          <th>Mã SV</th>
+          <th>Họ và tên</th>
+          <th>Ngành học</th>
+          <th>Trạng thái điểm</th>
+        </tr>
+      </thead>
+      <tbody id="lec-roster-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedSubjectId = null;
+
+async function loadAssignedSubjects() {
+  try {
+    const list = await apiFetch("/api/v1/academics/lecturer/me/subjects/");
+    const tbody = document.getElementById("lec-subjects-tbody");
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center">Chưa có môn học nào được phân công.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map((s) => `
+      <tr>
+        <td><strong>${escapeHtml(s.code)}</strong></td>
+        <td>${escapeHtml(s.name)}</td>
+        <td class="text-center">${s.credits}</td>
+        <td class="text-center"><strong>${s.student_count}</strong></td>
+        <td>
+          <span class="badge ${s.is_grade_locked ? "badge-danger" : "badge-success"}">
+            ${s.is_grade_locked ? "ĐÃ KHÓA" : "ĐANG MỞ"}
+          </span>
+        </td>
+        <td class="text-center">
+          <button class="btn btn-outline btn-sm" onclick="selectSubjectRoster(${s.id})">👥 Xem danh sách SV</button>
+        </td>
+      </tr>
+    `).join("");
+
+    if (!selectedSubjectId && list.length > 0) {
+      selectSubjectRoster(list[0].id);
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function selectSubjectRoster(subjectId) {
+  selectedSubjectId = subjectId;
+  document.getElementById("roster-card").style.display = "block";
+  document.getElementById("btn-roster-excel").href = `/api/v1/reports/lecturer/subjects/${subjectId}/export/excel/?mode=roster`;
+  document.getElementById("btn-roster-pdf").href = `/api/v1/reports/lecturer/subjects/${subjectId}/export/pdf/?mode=roster`;
+  document.getElementById("btn-go-grade").href = `/academics/lecturer/grading/?subject_id=${subjectId}`;
+  await fetchRoster();
+}
+
+async function fetchRoster() {
+  if (!selectedSubjectId) return;
+  const search = document.getElementById("lec-roster-search").value.trim();
+  const q = search ? `?search=${encodeURIComponent(search)}` : "";
+  try {
+    const data = await apiFetch(`/api/v1/academics/lecturer/subjects/${selectedSubjectId}/roster/${q}`);
+    document.getElementById("roster-title").textContent = `Danh sách Sinh viên: [${data.subject.code}] ${data.subject.name}`;
+    document.getElementById("roster-subtitle").textContent = `Sĩ số hiển thị: ${data.students.length} sinh viên · ${data.subject.credits} tín chỉ`;
+    const tbody = document.getElementById("lec-roster-tbody");
+    tbody.innerHTML = data.students.length
+      ? data.students.map((st, idx) => `
+          <tr>
+            <td class="text-center">${idx + 1}</td>
+            <td><strong>${escapeHtml(st.student_code)}</strong></td>
+            <td>${escapeHtml(st.full_name)}</td>
+            <td><span class="badge badge-info">${escapeHtml(st.major_name)}</span></td>
+            <td><span class="badge ${st.has_grade ? "badge-success" : "badge-neutral"}">${st.has_grade ? "Đã có điểm" : "Chưa có điểm"}</span></td>
+          </tr>
+        `).join("")
+      : '<tr><td colspan="5" class="text-center">Không tìm thấy sinh viên phù hợp.</td></tr>';
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("lec-roster-search").addEventListener("input", fetchRoster);
+loadAssignedSubjects();
+</script>
+{% endblock %}

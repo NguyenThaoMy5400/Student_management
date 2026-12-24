@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+.env
+media/
+staticfiles/
+.vscode/
+.idea/
+*.log
+Báo_Cáo_Cuối_Kỳ_Python.docx
+Báo_Cáo_Cuối_Kỳ_Python.pdf

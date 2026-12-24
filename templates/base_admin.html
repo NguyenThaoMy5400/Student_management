@@ -1,0 +1,85 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}ThangLong University - Hệ thống Quản lý{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20261221" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div>
+        <div class="sidebar-brand">
+          <div class="brand-icon">TL</div>
+          <div>
+            <div class="brand-title">ThangLong University</div>
+            <div class="brand-subtitle">Hệ thống quản lý</div>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <a href="{% url 'reports:admin_dashboard' %}" class="nav-item {% if active_menu == 'dashboard' %}active{% endif %}">
+            Dashboard
+          </a>
+          <a href="{% url 'accounts:admin_accounts' %}" class="nav-item {% if active_menu == 'accounts' %}active{% endif %}">
+            Tài khoản
+          </a>
+          <a href="{% url 'academics:admin_majors' %}" class="nav-item {% if active_menu == 'majors' %}active{% endif %}">
+            Ngành học
+          </a>
+          <a href="{% url 'academics:admin_students' %}" class="nav-item {% if active_menu == 'students' %}active{% endif %}">
+            <span>Sinh viên</span>
+          </a>
+          <a href="{% url 'academics:admin_lecturers' %}" class="nav-item {% if active_menu == 'lecturers' %}active{% endif %}">
+            Giảng viên
+          </a>
+          <a href="{% url 'academics:admin_subjects' %}" class="nav-item {% if active_menu == 'subjects' %}active{% endif %}">
+            Môn học
+          </a>
+          <a href="{% url 'grading:admin_grade_entry' %}" class="nav-item {% if active_menu == 'grading' %}active{% endif %}">
+            Nhập điểm
+          </a>
+          <a href="{% url 'grading:admin_grade_rules' %}" class="nav-item {% if active_menu == 'rules' %}active{% endif %}">
+            Quy tắc điểm
+          </a>
+          <a href="{% url 'reports:admin_reports' %}" class="nav-item {% if active_menu == 'reports' %}active{% endif %}">
+            Báo cáo
+          </a>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="{% url 'accounts:logout' %}" class="nav-item" style="color:#dc2626;">
+          Đăng xuất
+        </a>
+        <div class="user-mini-card">
+          <div class="avatar-circle">{{ request.user.display_name|slice:":1"|upper }}</div>
+          <div style="min-width:0;">
+            <div style="font-size:11px;color:#64748b;">Admin</div>
+            <div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              {{ request.user.display_name }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="breadcrumb">
+          Trang chủ / <strong>{% block breadcrumb %}Quản trị{% endblock %}</strong>
+        </div>
+      </header>
+
+      <main class="page-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{% static 'js/api.js' %}?v=20261221"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,252 @@
+{% extends "base_lecturer.html" %}
+{% block title %}Nhập & Cập nhật Điểm - Giảng viên{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Nhập & Cập nhật Điểm Môn học</h1>
+    <p class="page-subtitle">Nhập điểm quá trình và điểm thi kết thúc học phần cho các môn được Admin phân công.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid #e2e8f0;">
+    <div class="toolbar-group">
+      <label for="lec-subject-select" style="font-weight:600;color:#475569;">Môn học phụ trách:</label>
+      <select id="lec-subject-select" class="select" style="min-width:290px;">
+        {% for s in subjects %}
+          <option value="{{ s.id }}" {% if s.id|stringformat:"s" == selected_subject_id %}selected{% endif %}>
+            [{{ s.code }}] {{ s.name }}
+          </option>
+        {% empty %}
+          <option value="">-- Bạn chưa được phân công môn học nào --</option>
+        {% endfor %}
+      </select>
+      <span id="lec-badge-credits" class="badge badge-neutral">— Tín chỉ</span>
+      <span id="lec-badge-count" class="badge badge-info">Sĩ số: —</span>
+    </div>
+
+    <div style="text-align:right;">
+      <div style="font-size:12px;color:#64748b;margin-bottom:3px;">
+        Trạng thái bảng điểm:
+        <span id="lec-badge-lock" class="badge badge-success">ĐANG MỞ</span>
+      </div>
+      <div id="lec-lock-hint" style="font-size:12px;color:#64748b;">Cho phép cập nhật điểm</div>
+    </div>
+  </div>
+
+  <div id="lec-formula-banner" style="margin:14px 0;padding:10px 14px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;">
+    Công thức điểm: <strong>30% Điểm quá trình + 70% Điểm thi</strong> | Ngưỡng qua môn: <strong>&ge; 4.0</strong>
+  </div>
+
+  <div class="toolbar">
+    <input id="lec-grade-search" class="input" style="width:280px;" placeholder="Tìm kiếm sinh viên (MSV, họ tên)..." />
+    <div class="toolbar-group">
+      <a id="lec-btn-excel" href="#" class="btn btn-outline">Xuất bảng điểm Excel</a>
+      <a id="lec-btn-pdf" href="#" class="btn btn-outline">Xuất bảng điểm PDF</a>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="text-center" style="width:55px;">STT</th>
+          <th>MSV</th>
+          <th>Họ và tên</th>
+          <th class="text-center" id="lec-th-process">Điểm quá trình (30%)</th>
+          <th class="text-center" id="lec-th-exam">Điểm thi (70%)</th>
+          <th class="text-center">Điểm tổng kết</th>
+          <th class="text-center">Điểm chữ</th>
+          <th class="text-center">Kết quả</th>
+        </tr>
+      </thead>
+      <tbody id="lec-grades-tbody">
+        <tr><td colspan="8" class="text-center">Đang tải bảng điểm...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;">
+    <div id="lec-footer-info" style="font-size:13px;color:#64748b;">Hiển thị 0 sinh viên</div>
+    <div class="toolbar-group">
+      <button id="lec-btn-save" class="btn btn-primary" onclick="saveLecturerGrades()">Lưu bảng điểm</button>
+      <button class="btn btn-outline" onclick="loadLecturerScores()">Hủy thay đổi</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let lecSubject = null;
+let lecRule = null;
+let lecRows = [];
+
+function previewCompute(pVal, eVal) {
+  if (pVal === "" || eVal === "" || pVal === null || eVal === null || !lecRule) {
+    return { final: "—", letter: "—", passed: null };
+  }
+  const p = Number(pVal);
+  const e = Number(eVal);
+  if (Number.isNaN(p) || Number.isNaN(e) || p < 0 || p > 10 || e < 0 || e > 10) {
+    return { final: "Lỗi", letter: "—", passed: null };
+  }
+  const raw = p * Number(lecRule.process_weight) + e * Number(lecRule.exam_weight);
+  const factor = Math.pow(10, Number(lecRule.rounding_decimals));
+  const finalScore = Math.round((raw + Number.EPSILON) * factor) / factor;
+
+  const scale = [...(lecRule.grade_scale || [])].sort((a, b) => b.min_score - a.min_score);
+  let letter = "F";
+  for (const tier of scale) {
+    if (finalScore >= Number(tier.min_score)) {
+      letter = tier.letter;
+      break;
+    }
+  }
+  const passed = finalScore >= Number(lecRule.pass_threshold);
+  return { final: finalScore.toFixed(lecRule.rounding_decimals), letter, passed };
+}
+
+function updateRowPreview(enrollmentId) {
+  const pInput = document.querySelector(`input[data-enr="${enrollmentId}"][data-field="process"]`);
+  const eInput = document.querySelector(`input[data-enr="${enrollmentId}"][data-field="exam"]`);
+  const res = previewCompute(pInput.value.trim(), eInput.value.trim());
+
+  document.getElementById(`lfinal-${enrollmentId}`).textContent = res.final;
+  document.getElementById(`lletter-${enrollmentId}`).textContent = res.letter;
+  const passEl = document.getElementById(`lpass-${enrollmentId}`);
+  if (res.passed === true) {
+    passEl.innerHTML = '<span class="badge badge-success">✓ Đạt</span>';
+  } else if (res.passed === false) {
+    passEl.innerHTML = '<span class="badge badge-danger">✗ Trượt</span>';
+  } else {
+    passEl.innerHTML = '<span style="color:#94a3b8;">—</span>';
+  }
+}
+
+async function loadLecturerScores() {
+  const subjectId = document.getElementById("lec-subject-select").value;
+  if (!subjectId) {
+    document.getElementById("lec-grades-tbody").innerHTML = '<tr><td colspan="8" class="text-center">Bạn chưa được phân công môn học nào.</td></tr>';
+    document.getElementById("lec-btn-save").disabled = true;
+    return;
+  }
+
+  document.getElementById("lec-btn-excel").href = `/api/v1/reports/lecturer/subjects/${subjectId}/export/excel/?mode=scores`;
+  document.getElementById("lec-btn-pdf").href = `/api/v1/reports/lecturer/subjects/${subjectId}/export/pdf/?mode=scores`;
+
+  const search = document.getElementById("lec-grade-search").value.trim();
+  const q = search ? `?search=${encodeURIComponent(search)}` : "";
+
+  try {
+    const data = await apiFetch(`/api/v1/grading/subjects/${subjectId}/scores/${q}`);
+    lecSubject = data.subject;
+    lecRule = data.rule;
+    lecRows = data.rows;
+
+    document.getElementById("lec-badge-credits").textContent = `${lecSubject.credits} Tín chỉ`;
+    document.getElementById("lec-badge-count").textContent = `Sĩ số: ${lecSubject.student_count} sinh viên`;
+
+    const lockBadge = document.getElementById("lec-badge-lock");
+    const lockHint = document.getElementById("lec-lock-hint");
+    const btnSave = document.getElementById("lec-btn-save");
+
+    if (lecSubject.is_grade_locked) {
+      lockBadge.className = "badge badge-danger";
+      lockBadge.textContent = "ĐÃ KHÓA";
+      lockHint.textContent = "Admin đã khóa bảng điểm, chỉ xem";
+      btnSave.disabled = true;
+    } else {
+      lockBadge.className = "badge badge-success";
+      lockBadge.textContent = "ĐANG MỞ";
+      lockHint.textContent = "Cho phép cập nhật điểm";
+      btnSave.disabled = false;
+    }
+
+    document.getElementById("lec-th-process").textContent = `Điểm quá trình (${lecRule.process_percent}%)`;
+    document.getElementById("lec-th-exam").textContent = `Điểm thi (${lecRule.exam_percent}%)`;
+    document.getElementById("lec-formula-banner").innerHTML =
+      `Công thức điểm: <strong>${lecRule.process_percent}% Điểm quá trình + ${lecRule.exam_percent}% Điểm thi</strong> | ` +
+      `Ngưỡng qua môn: <strong>&ge; ${lecRule.pass_threshold}</strong> | Làm tròn: <strong>${lecRule.rounding_decimals} chữ số thập phân</strong>`;
+
+    renderRows(lecRows, lecSubject.is_grade_locked);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderRows(rows, locked) {
+  const tbody = document.getElementById("lec-grades-tbody");
+  document.getElementById("lec-footer-info").textContent = `Hiển thị ${rows.length} sinh viên`;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center">Chưa có sinh viên nào trong danh sách môn học này.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map((r, idx) => {
+    const passBadge = r.is_passed === true
+      ? '<span class="badge badge-success">✓ Đạt</span>'
+      : (r.is_passed === false ? '<span class="badge badge-danger">✗ Trượt</span>' : '<span style="color:#94a3b8;">—</span>');
+
+    return `
+      <tr>
+        <td class="text-center">${idx + 1}</td>
+        <td><strong>${escapeHtml(r.student_code)}</strong></td>
+        <td>${escapeHtml(r.full_name)}</td>
+        <td class="text-center">
+          <input type="number" step="0.1" min="0" max="10" class="score-input"
+            data-enr="${r.enrollment_id}" data-field="process"
+            value="${r.process_score !== null ? r.process_score : ""}"
+            ${locked ? "disabled" : ""}
+            oninput="updateRowPreview(${r.enrollment_id})" />
+        </td>
+        <td class="text-center">
+          <input type="number" step="0.1" min="0" max="10" class="score-input"
+            data-enr="${r.enrollment_id}" data-field="exam"
+            value="${r.exam_score !== null ? r.exam_score : ""}"
+            ${locked ? "disabled" : ""}
+            oninput="updateRowPreview(${r.enrollment_id})" />
+        </td>
+        <td class="text-center" style="font-weight:700;" id="lfinal-${r.enrollment_id}">
+          ${r.final_score !== null ? r.final_score : "—"}
+        </td>
+        <td class="text-center" style="font-weight:600;" id="lletter-${r.enrollment_id}">
+          ${escapeHtml(r.letter_grade || "—")}
+        </td>
+        <td class="text-center" id="lpass-${r.enrollment_id}">${passBadge}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+async function saveLecturerGrades() {
+  if (!lecSubject) return;
+  const scores = lecRows.map((r) => {
+    const pStr = document.querySelector(`input[data-enr="${r.enrollment_id}"][data-field="process"]`).value.trim();
+    const eStr = document.querySelector(`input[data-enr="${r.enrollment_id}"][data-field="exam"]`).value.trim();
+    return {
+      enrollment_id: r.enrollment_id,
+      process_score: pStr === "" ? null : Number(pStr),
+      exam_score: eStr === "" ? null : Number(eStr),
+    };
+  });
+
+  try {
+    const res = await apiFetch(`/api/v1/grading/subjects/${lecSubject.id}/scores/`, {
+      method: "POST",
+      body: JSON.stringify({ scores }),
+    });
+    showToast(res.message);
+    loadLecturerScores();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("lec-subject-select").addEventListener("change", loadLecturerScores);
+document.getElementById("lec-grade-search").addEventListener("input", loadLecturerScores);
+loadLecturerScores();
+</script>
+{% endblock %}

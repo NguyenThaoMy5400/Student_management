@@ -1,0 +1,182 @@
+{% extends "base_student.html" %}
+{% block title %}Trang chủ Sinh viên - Cổng Thông Tin Sinh Viên{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <h2 style="margin:0;font-size:15px;font-weight:700;text-transform:uppercase;color:#1e293b;">
+      THÔNG TIN CÁ NHÂN & TÀI KHOẢN
+    </h2>
+    <span class="badge badge-info" id="stu-major-badge">{{ profile.major.name|default:"Sinh viên" }}</span>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;">
+    <div style="text-align:center;min-width:96px;">
+      <div class="avatar-circle" style="width:72px;height:72px;font-size:26px;margin:0 auto 8px;">
+        {{ profile.full_name|default:request.user.display_name|slice:":1"|upper }}
+      </div>
+      <span class="badge badge-info">Sinh viên</span>
+    </div>
+
+    <div style="flex:1;min-width:280px;">
+      <div class="info-grid">
+        <div class="info-item">
+          <label>Mã SV:</label>
+          <div class="val" id="prof-code">{{ profile.student_code|default:"—" }}</div>
+        </div>
+        <div class="info-item">
+          <label>Họ tên:</label>
+          <div class="val" id="prof-name">{{ profile.full_name|default:"—" }}</div>
+        </div>
+        <div class="info-item">
+          <label>Ngày sinh:</label>
+          <div class="val" id="prof-dob">{{ profile.date_of_birth|date:"d/m/Y"|default:"—" }}</div>
+        </div>
+        <div class="info-item">
+          <label>Giới tính:</label>
+          <div class="val" id="prof-gender">{{ profile.gender|default:"—" }}</div>
+        </div>
+        <div class="info-item">
+          <label>Ngành:</label>
+          <div class="val" id="prof-major">{{ profile.major.name|default:"—" }}</div>
+        </div>
+        <div class="info-item">
+          <label>Email (có thể chỉnh sửa):</label>
+          <input id="prof-email" class="input" style="width:100%;height:34px;" value="{{ profile.email|default:'' }}" />
+        </div>
+        <div class="info-item">
+          <label>Số điện thoại (có thể chỉnh sửa):</label>
+          <input id="prof-phone" class="input" style="width:100%;height:34px;" value="{{ profile.phone|default:'' }}" />
+        </div>
+      </div>
+
+      <div class="toolbar-group" style="justify-content:flex-end;margin-top:16px;">
+        <button class="btn btn-primary btn-sm" onclick="saveProfileContact()">Lưu thay đổi</button>
+        <a href="{% url 'academics:student_change_password' %}" class="btn btn-outline btn-sm">Đổi mật khẩu</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+    <div>
+      <h2 id="curriculum-title" style="margin:0;font-size:15px;font-weight:700;text-transform:uppercase;color:#1e293b;">
+        KẾT QUẢ HỌC TẬP - CHƯƠNG TRÌNH ĐÀO TẠO
+      </h2>
+      <div id="curriculum-summary" style="font-size:12.5px;color:#64748b;margin-top:4px;">Đang tải kết quả học tập...</div>
+    </div>
+
+    <div class="toolbar-group">
+      <input id="stu-subj-search" class="input" style="width:230px;" placeholder="Tìm kiếm môn học..." />
+      <select id="stu-subj-filter" class="select">
+        <option value="all" id="opt-all">Tất cả môn học</option>
+        <option value="graded">Môn đã học / đã có điểm</option>
+        <option value="ungraded">Môn chưa học</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã môn</th>
+          <th>Tên môn</th>
+          <th class="text-center">Số tín chỉ</th>
+          <th class="text-center">Điểm quá trình</th>
+          <th class="text-center">Điểm cuối kỳ</th>
+          <th class="text-center">Điểm tổng kết</th>
+          <th class="text-center">Điểm chữ</th>
+          <th class="text-center">Kết quả</th>
+        </tr>
+      </thead>
+      <tbody id="stu-results-tbody">
+        <tr><td colspan="8" class="text-center">Đang tải dữ liệu...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function saveProfileContact() {
+  try {
+    const res = await apiFetch("/api/v1/academics/me/profile/", {
+      method: "PATCH",
+      body: JSON.stringify({
+        email: document.getElementById("prof-email").value.trim(),
+        phone: document.getElementById("prof-phone").value.trim(),
+      }),
+    });
+    showToast(res.message);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function loadCurriculumResults() {
+  const params = new URLSearchParams();
+  const s = document.getElementById("stu-subj-search").value.trim();
+  const st = document.getElementById("stu-subj-filter").value;
+  if (s) params.append("search", s);
+  if (st) params.append("status", st);
+
+  try {
+    const data = await apiFetch(`/api/v1/academics/me/curriculum-results/?${params.toString()}`);
+    document.getElementById("curriculum-title").textContent =
+      `KẾT QUẢ HỌC TẬP - CHƯƠNG TRÌNH ĐÀO TẠO NGÀNH ${data.major_name.toUpperCase()}`;
+    document.getElementById("opt-all").textContent = `Tất cả môn học (${data.total_subjects} môn)`;
+    document.getElementById("curriculum-summary").textContent =
+      `Đã có điểm: ${data.graded_count} môn · Chưa học: ${data.ungraded_count} môn · Tín chỉ đạt: ${data.passed_credits}` +
+      (data.cumulative_gpa_4 !== null ? ` · GPA tích lũy (hệ 4): ${data.cumulative_gpa_4}` : "");
+
+    const tbody = document.getElementById("stu-results-tbody");
+    if (!data.items.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center">Không tìm thấy môn học phù hợp.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.items.map((r) => {
+      if (!r.has_grade) {
+        return `
+          <tr>
+            <td><strong>${escapeHtml(r.subject_code)}</strong></td>
+            <td>${escapeHtml(r.subject_name)}</td>
+            <td class="text-center">${r.credits}</td>
+            <td class="text-center" style="color:#94a3b8;">—</td>
+            <td class="text-center" style="color:#94a3b8;">—</td>
+            <td class="text-center" style="color:#94a3b8;">—</td>
+            <td class="text-center" style="color:#94a3b8;">—</td>
+            <td class="text-center" style="color:#94a3b8;"></td>
+          </tr>
+        `;
+      }
+      const badge = r.is_passed === true
+        ? '<span class="badge badge-success">✓ Đạt</span>'
+        : (r.is_passed === false ? '<span class="badge badge-danger">✗ Trượt</span>' : "");
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(r.subject_code)}</strong></td>
+          <td>${escapeHtml(r.subject_name)}</td>
+          <td class="text-center">${r.credits}</td>
+          <td class="text-center">${r.process_score !== null ? r.process_score : "—"}</td>
+          <td class="text-center">${r.exam_score !== null ? r.exam_score : "—"}</td>
+          <td class="text-center" style="font-weight:700;">${r.final_score !== null ? r.final_score : "—"}</td>
+          <td class="text-center" style="font-weight:600;">${escapeHtml(r.letter_grade || "—")}</td>
+          <td class="text-center">${badge}</td>
+        </tr>
+      `;
+    }).join("");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("stu-subj-search").addEventListener("input", loadCurriculumResults);
+document.getElementById("stu-subj-filter").addEventListener("change", loadCurriculumResults);
+loadCurriculumResults();
+</script>
+{% endblock %}
