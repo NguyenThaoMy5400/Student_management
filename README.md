@@ -32,7 +32,7 @@ d:\ckpython2\
 
 ---
 
-## 2. Hướng dẫn cài đặt & chạy dự án từng bước (cho người mới)
+## 2. Hướng dẫn cài đặt & chạy dự án từng bước 
 
 ### Bước 1: Kiểm tra / Cài đặt Python (nếu máy chưa có)
 Mở PowerShell tại `d:\ckpython2` kiểm tra:
